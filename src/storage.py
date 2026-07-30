@@ -1,104 +1,102 @@
-"""Storage — single responsibility: persist results to disk.
+"""Storage — single responsibility: persist Word documents to disk.
 
 This module does no network requests and no parsing. It takes already
 built `ScrapeResult` objects and writes:
 - the summary text to data/summaries/{slug}.txt
 - the chart PNG (written directly by chart_capture, path returned here
   for convenience)
+- one Word document per country in data/word/ containing the indicator,
+  its summary, and the associated chart image
 - a global manifest at data/manifest.csv, giving an at-a-glance view of
   every scraped target (success/failure, file paths, timestamps)
   without having to open each individual output file.
 """
 
-import csv
+from io import BytesIO
 from pathlib import Path
 
+from .config import Target, TranslationConfig
 from .models import ScrapeResult
 
 DATA_DIR = Path("data")
-SUMMARIES_DIR = DATA_DIR / "summaries"
-CHARTS_DIR = DATA_DIR / "charts"
-MANIFEST_PATH = DATA_DIR / "manifest.csv"
-
-MANIFEST_FIELDS = [
-    "label",
-    "url",
-    "slug",
-    "summary_ok",
-    "chart_status",
-    "chart_path",
-    "scraped_at",
-    "error",
-]
+WORD_DOCS_DIR = DATA_DIR / "word"
 
 
 def ensure_directories() -> None:
     """Create the output directories if they don't already exist."""
-    for d in (SUMMARIES_DIR, CHARTS_DIR):
-        d.mkdir(parents=True, exist_ok=True)
+    WORD_DOCS_DIR.mkdir(parents=True, exist_ok=True)
 
 
-def save_summary(slug: str, summary: str) -> Path:
-    """Write the summary text to disk.
+def translate_text(text: str, target_language: str = "fr") -> str:
+    """Translate text with Google Translate when possible, else keep the original text."""
+    if not text or not text.strip():
+        return text
 
-    Parameters
-    ----------
-    slug : str
-        Filesystem-safe identifier for this target (see Target.slug).
-    summary : str
-        The summary text to write.
+    try:
+        from deep_translator import GoogleTranslator
 
-    Returns
-    -------
-    Path
-        The path where the summary was written.
-    """
-    path = SUMMARIES_DIR / f"{slug}.txt"
-    path.write_text(summary, encoding="utf-8")
-    return path
+        translated = GoogleTranslator(source="auto", target=target_language).translate(text)
+        if translated and translated.strip():
+            return translated
+    except Exception:
+        pass
+
+    return text
 
 
-def chart_path_for(slug: str) -> Path:
-    """Return the expected output path for a target's chart PNG.
+def build_country_documents(
+    targets: list[Target],
+    results: list[ScrapeResult],
+    output_dir: Path | None = None,
+    translation: TranslationConfig | None = None,
+) -> list[Path]:
+    """Create one Word document per country with its indicators, summaries and charts."""
+    from docx import Document
+    from docx.image.exceptions import UnrecognizedImageError
+    from docx.shared import Inches
 
-    Parameters
-    ----------
-    slug : str
-        Filesystem-safe identifier for this target (see Target.slug).
+    output_path = output_dir or WORD_DOCS_DIR
+    output_path.mkdir(parents=True, exist_ok=True)
+    translation = translation or TranslationConfig()
 
-    Returns
-    -------
-    Path
-        The path where the chart PNG should be (or was) saved.
-    """
-    return CHARTS_DIR / f"{slug}.png"
+    results_by_slug = {result.slug: result for result in results}
+    targets_by_country: dict[str, list[Target]] = {}
+    for target in targets:
+        targets_by_country.setdefault(target.country, []).append(target)
 
+    doc_paths: list[Path] = []
+    for country, country_targets in sorted(targets_by_country.items()):
+        document = Document()
+        document.add_heading(country.replace("-", " ").title(), level=1)
 
-def append_to_manifest(result: ScrapeResult) -> None:
-    """Append one scraping result as a row in the global manifest CSV.
+        for target in country_targets:
+            document.add_heading(target.label, level=2)
 
-    Writes the header row automatically if the manifest file doesn't
-    exist yet.
+            result = results_by_slug.get(target.slug)
+            if result and result.summary_ok and result.summary:
+                if translation.enabled:
+                    translated_summary = translate_text(
+                        result.summary,
+                        target_language=translation.language,
+                    )
+                    document.add_paragraph(translated_summary)
+                else:
+                    document.add_paragraph(result.summary)
+            else:
+                document.add_paragraph("Not available")
 
-    Parameters
-    ----------
-    result : ScrapeResult
-        The result to record.
-    """
-    file_exists = MANIFEST_PATH.exists()
-    with MANIFEST_PATH.open("a", newline="", encoding="utf-8") as f:
-        writer = csv.DictWriter(f, fieldnames=MANIFEST_FIELDS)
-        if not file_exists:
-            writer.writeheader()
-        writer.writerow(
-            {
-                "label": result.label,
-                "url": result.url,
-                "slug": result.slug,
-                "summary_ok": result.summary_ok,
-                "chart_status": result.chart_status.value,
-                "chart_path": result.chart_path or "",
-                "scraped_at": result.scraped_at.isoformat(),
-                "error": result.error or "",
-            }
-        )
+            if result and result.chart_bytes:
+                try:
+                    document.add_picture(BytesIO(result.chart_bytes), width=Inches(6))
+                except (OSError, ValueError, TypeError, UnrecognizedImageError) as exc:
+                    document.add_paragraph(f"Chart image could not be embedded: {exc}")
+            else:
+                document.add_paragraph("Chart image not available")
+
+            document.add_paragraph()
+
+        doc_path = output_path / f"{country}.docx"
+        document.save(doc_path)
+        doc_paths.append(doc_path)
+
+    return doc_paths
