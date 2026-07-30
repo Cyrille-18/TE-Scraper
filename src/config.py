@@ -9,7 +9,7 @@ loudly here rather than causing a confusing error deep in scraping.
 from pathlib import Path
 
 import yaml
-from pydantic import BaseModel
+from pydantic import BaseModel, model_validator
 
 
 class RequestConfig(BaseModel):
@@ -27,6 +27,13 @@ class PlaywrightConfig(BaseModel):
     viewport_width: int
     viewport_height: int
     chart_container_selector: str
+
+
+class TranslationConfig(BaseModel):
+    """Global settings for translating all Word summaries."""
+
+    enabled: bool = True
+    language: str = "fr"
 
 
 class Target(BaseModel):
@@ -53,6 +60,37 @@ class Settings(BaseModel):
     targets: list[Target]
     request: RequestConfig
     playwright: PlaywrightConfig
+    translation: TranslationConfig = TranslationConfig()
+
+    @model_validator(mode="before")
+    @classmethod
+    def expand_indicator_lists(cls, data):
+        """Expand any target that declares multiple indicators into separate targets."""
+        if not isinstance(data, dict):
+            return data
+
+        raw_targets = data.get("targets")
+        if not isinstance(raw_targets, list):
+            return data
+
+        expanded_targets = []
+        for raw_target in raw_targets:
+            if not isinstance(raw_target, dict):
+                expanded_targets.append(raw_target)
+                continue
+
+            indicators = raw_target.get("indicator")
+            if isinstance(indicators, list):
+                for indicator in indicators:
+                    expanded_target = dict(raw_target)
+                    expanded_target["indicator"] = indicator
+                    expanded_targets.append(expanded_target)
+            else:
+                expanded_targets.append(raw_target)
+
+        expanded_data = dict(data)
+        expanded_data["targets"] = expanded_targets
+        return expanded_data
 
 
 def load_settings(path: str = "config/targets.yaml") -> Settings:

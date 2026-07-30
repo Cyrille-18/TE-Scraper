@@ -1,20 +1,34 @@
-# python environment
+# Python environment
 .venv/
 venv/
+.env
+.env.*
+
+# Python caches and build outputs
 __pycache__/
 *.pyc
-.pytest_cache/
+*.pyo
 *.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
 
-# Scraped data
-data/raw/*.html
-data/summaries/*.txt
-data/charts/*.png
-data/manifest.csv
+# Local editor settings
+.vscode/
+.idea/
 
-!data/raw/.gitkeep
-!data/summaries/.gitkeep
-!data/charts/.gitkeep
+# Scraped / generated data
+data/word/*.docx
+data/word/~$*.docx
+data/*.csv
+data/*.png
+data/*.txt
+data/**/*.tmp
 
-# Playwright
+# Playwright / browser artifacts
 .playwright/
+.cache/ms-playwright/
+
+# OS files
+.DS_Store
+Thumbs.db

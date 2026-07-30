@@ -29,6 +29,7 @@ class ScrapeResult(BaseModel):
     slug: str
     summary: str | None = None
     summary_ok: bool = False
+    chart_bytes: bytes | None = None
     chart_path: str | None = None
     chart_status: ChartStatus = ChartStatus.SKIPPED
     scraped_at: datetime = datetime.now()
