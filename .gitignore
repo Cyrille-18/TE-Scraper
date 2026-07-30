@@ -1,0 +1,20 @@
+# python environment
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+
+# Scraped data
+data/raw/*.html
+data/summaries/*.txt
+data/charts/*.png
+data/manifest.csv
+
+!data/raw/.gitkeep
+!data/summaries/.gitkeep
+!data/charts/.gitkeep
+
+# Playwright
+.playwright/
