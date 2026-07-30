@@ -1,0 +1,85 @@
+"""Loading and validation of the project's YAML configuration.
+
+All scraping targets and runtime settings (timeouts, viewport size)
+live in config/targets.yaml. This module's only job is to load that
+file and validate it with Pydantic, so a malformed YAML value fails
+loudly here rather than causing a confusing error deep in scraping.
+"""
+
+from pathlib import Path
+
+import yaml
+from pydantic import BaseModel
+
+
+class RequestConfig(BaseModel):
+    """Settings for the plain HTTP fetcher (used to grab the summary)."""
+
+    timeout: int
+    delay_seconds: int
+    user_agent: str
+
+
+class PlaywrightConfig(BaseModel):
+    """Settings for the headless browser used to capture the chart."""
+
+    timeout_ms: int
+    viewport_width: int
+    viewport_height: int
+    chart_container_selector: str
+
+
+class Target(BaseModel):
+    """One scraping target: a single country + indicator combination."""
+
+    country: str
+    indicator: str
+    label: str
+
+    @property
+    def url(self) -> str:
+        """Build the TradingEconomics URL for this target."""
+        return f"https://tradingeconomics.com/{self.country}/{self.indicator}"
+
+    @property
+    def slug(self) -> str:
+        """Build a filesystem-safe identifier for this target's output files."""
+        return f"{self.country}_{self.indicator}".replace("/", "-")
+
+
+class Settings(BaseModel):
+    """Top-level settings loaded from config/targets.yaml."""
+
+    targets: list[Target]
+    request: RequestConfig
+    playwright: PlaywrightConfig
+
+
+def load_settings(path: str = "config/targets.yaml") -> Settings:
+    
+    """Load and validate the project configuration from a YAML file.
+
+    Parameters
+    ----------
+    path : str, optional
+        Path to the YAML config file, by default "config/targets.yaml".
+
+    Returns
+    -------
+    Settings
+        The validated configuration object.
+
+    Raises
+    ------
+    FileNotFoundError
+        If the config file does not exist at the given path.
+    pydantic.ValidationError
+        If the YAML content does not match the expected schema.
+    """
+
+    config_path = Path(path)
+    if not config_path.exists():
+        raise FileNotFoundError(f"Config file not found: {config_path.resolve()}")
+    with config_path.open(encoding="utf-8") as f:
+        raw = yaml.safe_load(f)
+    return Settings(**raw)
