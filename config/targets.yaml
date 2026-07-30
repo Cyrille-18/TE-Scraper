@@ -1,0 +1,18 @@
+targets:
+  - country: united-states
+    indicator: non-farm-payrolls
+    label: "US Non Farm Payrolls"
+  - country: australia
+    indicator: consumer-price-index-cpi
+    label: "Australia CPI"
+
+request:
+  timeout: 15
+  delay_seconds: 3
+  user_agent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
+
+playwright:
+  timeout_ms: 45000
+  viewport_width: 1280
+  viewport_height: 900
+  chart_container_selector: "#chart"
