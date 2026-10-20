@@ -34,6 +34,7 @@ class TranslationConfig(BaseModel):
 
     enabled: bool = True
     language: str = "fr"
+    email: str | None = None
 
 
 class Target(BaseModel):
