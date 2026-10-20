@@ -23,7 +23,7 @@ The project is designed to keep the final deliverable simple: the only persisted
   <img src="https://img.shields.io/badge/PyYAML-000000?style=for-the-badge&logo=yaml&logoColor=white" alt="PyYAML">
   <img src="https://img.shields.io/badge/Playwright-45BA4B?style=for-the-badge&logo=playwright&logoColor=white" alt="Playwright">
   <img src="https://img.shields.io/badge/python--docx-2F6DB2?style=for-the-badge&logo=microsoftword&logoColor=white" alt="python-docx">
-  <img src="https://img.shields.io/badge/deep--translator-0F62FE?style=for-the-badge&logo=googletranslate&logoColor=white" alt="deep-translator">
+  <img src="https://img.shields.io/badge/MyMemory%20Translation-4285F4?style=for-the-badge&logo=googletranslate&logoColor=white" alt="MyMemory Translation">
   <img src="https://img.shields.io/badge/Pytest-0A9EDC?style=for-the-badge&logo=pytest&logoColor=white" alt="Pytest">
 </p>
 
@@ -74,14 +74,25 @@ Example:
 ```yaml
 targets:
   - country: united-states
-    indicator:
-      - non-farm-payrolls
-      - retail-sales
-      - unemployment-rate
     label: "United States"
+    sections:
+      economic:
+        - retail-sales
+      prices:
+        - inflation-cpi
+      employment:
+        - unemployment-rate
+      central_bank:
+        - interest-rate
   - country: australia
-    indicator: consumer-price-index-cpi
     label: "Australia CPI"
+    sections:
+      economic:
+        - retail-sales
+      prices:
+        - consumer-price-index-cpi
+      employment: []
+      central_bank: []
 
 request:
   timeout: 15
@@ -102,8 +113,26 @@ playwright:
 Notes:
 
 - `indicator` can be a single value or a list of values.
+- `sections` groups indicators for each country into `economic`, `prices`,
+  `employment` and `central_bank`. These technical keys are displayed in
+  French in the Word document.
+- Each section can contain several indicators or be empty. The section order in
+  `targets.yaml` is preserved in the Word document.
 - `translation.enabled` controls translation for all summaries.
 - `translation.language` defines the target language globally.
+- `translation.email` is optional. When supplied, it is sent as MyMemory's `de` parameter and can provide a higher daily quota.
+- Translation uses the keyless MyMemory online API. Each request is limited to 500 UTF-8 bytes, so long summaries are split into multiple requests, throttled, retried on temporary errors, and cached during the run.
+
+Example:
+
+```yaml
+translation:
+  enabled: on
+  language: fr
+  email: "ton@email.com"
+```
+
+The email can also be supplied through the `MYMEMORY_EMAIL` environment variable.
 
 ## Output
 
