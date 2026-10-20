@@ -40,3 +40,37 @@ playwright:
     ]
     assert settings.translation.enabled is True
     assert settings.translation.language == "fr"
+
+
+def test_load_settings_expands_yaml_sections(tmp_path: Path) -> None:
+    config_path = tmp_path / "targets.yaml"
+    config_path.write_text(
+        """targets:
+  - country: australia
+    label: Australia
+    sections:
+      economic:
+        - retail-sales
+      central_bank:
+        - interest-rate
+
+request:
+  timeout: 15
+  delay_seconds: 3
+  user_agent: test-agent
+
+playwright:
+  timeout_ms: 45000
+  viewport_width: 1280
+  viewport_height: 900
+  chart_container_selector: '#chart'
+""",
+        encoding="utf-8",
+    )
+
+    settings = load_settings(str(config_path))
+
+    assert [(target.indicator, target.section) for target in settings.targets] == [
+        ("retail-sales", "economic"),
+        ("interest-rate", "central_bank"),
+    ]
