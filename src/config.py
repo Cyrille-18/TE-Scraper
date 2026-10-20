@@ -43,6 +43,7 @@ class Target(BaseModel):
     country: str
     indicator: str
     label: str
+    section: str = "autres"
 
     @property
     def url(self) -> str:
@@ -78,6 +79,19 @@ class Settings(BaseModel):
         for raw_target in raw_targets:
             if not isinstance(raw_target, dict):
                 expanded_targets.append(raw_target)
+                continue
+
+            sections = raw_target.get("sections")
+            if isinstance(sections, dict):
+                for section, indicators in sections.items():
+                    if not isinstance(indicators, list):
+                        indicators = [indicators]
+                    for indicator in indicators:
+                        expanded_target = dict(raw_target)
+                        expanded_target.pop("sections", None)
+                        expanded_target["section"] = section
+                        expanded_target["indicator"] = indicator
+                        expanded_targets.append(expanded_target)
                 continue
 
             indicators = raw_target.get("indicator")
