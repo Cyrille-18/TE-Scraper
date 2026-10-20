@@ -1,13 +1,131 @@
 targets:
   - country: united-states
-    indicator:
-      - non-farm-payrolls
-      - retail-sales
-      - unemployment-rate
     label: ""
+    sections:
+      economic:
+        - non-manufacturing-pmi
+        - business-confidence
+        - retail-sales
+        - gdp-growth
+      prices:
+        - inflation-cpi
+        - producer-price-inflation-mom
+      employment:
+        - job-offers
+        - adp-employment-change
+        - non-farm-payrolls
+        - unemployment-rate
+        - average-hourly-earnings
+      central_bank:
+        - interest-rate
+
+  - country: united-kingdom
+    label: ""
+    sections:
+      economic:
+        - gdp-growth
+        - retail-sales
+        - services-pmi
+        - manufacturing-pmi
+      prices:
+        - inflation-cpi
+      employment:
+        - unemployment-rate
+        - claimant-count-change
+        - wage-growth
+      central_bank:
+        - interest-rate
+
   - country: australia
-    indicator: consumer-price-index-cpi
     label: ""
+    sections:
+      economic:
+        - gdp-growth
+        - services-pmi
+        - manufacturing-pmi
+      prices:
+        - inflation-cpi
+      employment:
+        - unemployment-rate
+        - employment-change
+      central_bank:
+        - interest-rate
+
+  - country: canada
+    label: ""
+    sections:
+      economic:
+        - manufacturing-pmi
+        - business-confidence
+        - retail-sales
+        - monthly-gdp-mom
+      prices:
+        - inflation-cpi
+      employment:
+        - unemployment-rate
+        - employment-change
+      central_bank:
+        - interest-rate
+
+  - country: new-zealand
+    label: ""
+    sections:
+      economic:
+        - gdp-growth
+        - retail-sales
+        - services-pmi
+        - manufacturing-pmi
+      prices:
+        - inflation-rate-mom
+      employment:
+        - unemployment-rate
+        - employment-change
+      central_bank:
+        - interest-rate
+
+  - country: switzerland
+    label: ""
+    sections:
+      economic:
+        - gdp-growth
+        - retail-sales-annual
+        - manufacturing-pmi
+      prices:
+        - inflation-rate-mom
+      employment:
+        - unemployment-rate
+      central_bank:
+        - interest-rate
+
+  - country: japan
+    label: ""
+    sections:
+      economic:
+        - gdp-growth
+        - services-pmi
+        - manufacturing-pmi
+        - retail-sales-annual
+      prices:
+        - tokyo-core-cpi
+      employment:
+        - unemployment-rate
+      central_bank:
+        - interest-rate
+
+  - country: euro-area
+    label: ""
+    sections:
+      economic:
+        - gdp-growth
+        - retail-sales
+        - services-pmi
+        - manufacturing-pmi
+      prices:
+        - inflation-cpi
+      employment:
+        - unemployment-rate
+      central_bank:
+        - interest-rate
 
 request:
   timeout: 15
@@ -17,6 +135,7 @@ request:
 translation:
   enabled: on
   language: "fr"
+  email: "cyrillepio@hotmail.com"
 
 playwright:
   timeout_ms: 45000
