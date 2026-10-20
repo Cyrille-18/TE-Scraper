@@ -32,6 +32,12 @@ MYMEMORY_MAX_QUERY_BYTES = 500
 TRANSLATION_TIMEOUT_SECONDS = 30
 TRANSLATION_MIN_INTERVAL_SECONDS = 0.25
 TRANSLATION_MAX_RETRIES = 3
+SECTION_TITLES = {
+    "economic": "Croissance économique",
+    "prices": "Croissance des prix",
+    "employment": "Croissance de l'emploi",
+    "central_bank": "Banque centrale",
+}
 logger = get_logger(__name__)
 _translation_lock = Lock()
 _last_translation_request = 0.0
@@ -185,41 +191,44 @@ def build_country_documents(
     translation = translation or TranslationConfig()
 
     results_by_slug = {result.slug: result for result in results}
-    targets_by_country: dict[str, list[Target]] = {}
+    targets_by_country: dict[str, dict[str, list[Target]]] = {}
     for target in targets:
-        targets_by_country.setdefault(target.country, []).append(target)
+        targets_by_country.setdefault(target.country, {}).setdefault(target.section, []).append(target)
 
     doc_paths: list[Path] = []
-    for country, country_targets in sorted(targets_by_country.items()):
+    for country, sections in sorted(targets_by_country.items()):
         document = Document()
         document.add_heading(country.replace("-", " ").title(), level=1)
 
-        for target in country_targets:
-            document.add_heading(target.label, level=2)
+        for section, section_targets in sections.items():
+            document.add_heading(SECTION_TITLES.get(section, section.replace("_", " ").title()), level=2)
 
-            result = results_by_slug.get(target.slug)
-            if result and result.summary_ok and result.summary:
-                if translation.enabled:
-                    translated_summary = translate_text(
-                        result.summary,
-                        target_language=translation.language,
-                        email=translation.email,
-                    )
-                    document.add_paragraph(translated_summary)
+            for target in section_targets:
+                document.add_heading(target.label or target.indicator.replace("-", " ").title(), level=3)
+
+                result = results_by_slug.get(target.slug)
+                if result and result.summary_ok and result.summary:
+                    if translation.enabled:
+                        translated_summary = translate_text(
+                            result.summary,
+                            target_language=translation.language,
+                            email=translation.email,
+                        )
+                        document.add_paragraph(translated_summary)
+                    else:
+                        document.add_paragraph(result.summary)
                 else:
-                    document.add_paragraph(result.summary)
-            else:
-                document.add_paragraph("Not available")
+                    document.add_paragraph("Not available")
 
-            if result and result.chart_bytes:
-                try:
-                    document.add_picture(BytesIO(result.chart_bytes), width=Inches(6))
-                except (OSError, ValueError, TypeError, UnrecognizedImageError) as exc:
-                    document.add_paragraph(f"Chart image could not be embedded: {exc}")
-            else:
-                document.add_paragraph("Chart image not available")
+                if result and result.chart_bytes:
+                    try:
+                        document.add_picture(BytesIO(result.chart_bytes), width=Inches(6))
+                    except (OSError, ValueError, TypeError, UnrecognizedImageError) as exc:
+                        document.add_paragraph(f"Chart image could not be embedded: {exc}")
+                else:
+                    document.add_paragraph("Chart image not available")
 
-            document.add_paragraph()
+                document.add_paragraph()
 
         doc_path = output_path / f"{country}.docx"
         document.save(doc_path)
