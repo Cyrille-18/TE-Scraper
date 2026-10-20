@@ -13,13 +13,29 @@ built `ScrapeResult` objects and writes:
 """
 
 from io import BytesIO
+import html
+import os
 from pathlib import Path
+import time
+from threading import Lock
+
+import requests
 
 from .config import Target, TranslationConfig
+from .logger import get_logger
 from .models import ScrapeResult
 
 DATA_DIR = Path("data")
 WORD_DOCS_DIR = DATA_DIR / "word"
+MYMEMORY_TRANSLATE_URL = "https://api.mymemory.translated.net/get"
+MYMEMORY_MAX_QUERY_BYTES = 500
+TRANSLATION_TIMEOUT_SECONDS = 30
+TRANSLATION_MIN_INTERVAL_SECONDS = 0.25
+TRANSLATION_MAX_RETRIES = 3
+logger = get_logger(__name__)
+_translation_lock = Lock()
+_last_translation_request = 0.0
+_translation_cache: dict[tuple[str, str], str] = {}
 
 
 def ensure_directories() -> None:
@@ -27,21 +43,130 @@ def ensure_directories() -> None:
     WORD_DOCS_DIR.mkdir(parents=True, exist_ok=True)
 
 
-def translate_text(text: str, target_language: str = "fr") -> str:
-    """Translate text with Google Translate when possible, else keep the original text."""
+def _split_translation_text(text: str, max_bytes: int = MYMEMORY_MAX_QUERY_BYTES) -> list[str]:
+    """Split text into chunks that fit MyMemory's query-size limit."""
+    chunks: list[str] = []
+    current_words: list[str] = []
+    current_bytes = 0
+
+    for word in text.split():
+        word_bytes = len(word.encode("utf-8"))
+        separator_bytes = 1 if current_words else 0
+        if current_words and current_bytes + separator_bytes + word_bytes <= max_bytes:
+            current_words.append(word)
+            current_bytes += separator_bytes + word_bytes
+            continue
+
+        if current_words:
+            chunks.append(" ".join(current_words))
+            current_words = []
+            current_bytes = 0
+
+        if word_bytes <= max_bytes:
+            current_words = [word]
+            current_bytes = word_bytes
+            continue
+
+        encoded_word = word.encode("utf-8")
+        while encoded_word:
+            chunk = encoded_word[:max_bytes]
+            while True:
+                try:
+                    decoded_chunk = chunk.decode("utf-8")
+                    break
+                except UnicodeDecodeError:
+                    chunk = chunk[:-1]
+            chunks.append(decoded_chunk)
+            encoded_word = encoded_word[len(chunk):]
+
+    if current_words:
+        chunks.append(" ".join(current_words))
+    return chunks
+
+
+def translate_text(
+    text: str,
+    target_language: str = "fr",
+    email: str | None = None,
+) -> str:
+    """Translate text through MyMemory, splitting requests at 500 UTF-8 bytes."""
+    global _last_translation_request
+
     if not text or not text.strip():
         return text
 
-    try:
-        from deep_translator import GoogleTranslator
+    cache_key = (text, target_language)
+    with _translation_lock:
+        cached_translation = _translation_cache.get(cache_key)
+    if cached_translation is not None:
+        return cached_translation
 
-        translated = GoogleTranslator(source="auto", target=target_language).translate(text)
-        if translated and translated.strip():
-            return translated
-    except Exception:
-        pass
+    translated_chunks: list[str] = []
+    chunks = _split_translation_text(text)
+    for chunk in chunks:
+        for attempt in range(TRANSLATION_MAX_RETRIES + 1):
+            with _translation_lock:
+                request_time = time.monotonic()
+                elapsed = request_time - _last_translation_request
+                wait_seconds = max(0.0, TRANSLATION_MIN_INTERVAL_SECONDS - elapsed)
+                _last_translation_request = request_time + wait_seconds
+            if wait_seconds:
+                time.sleep(wait_seconds)
 
-    return text
+            try:
+                params = {"q": chunk, "langpair": f"en|{target_language}"}
+                configured_email = email or os.getenv("MYMEMORY_EMAIL")
+                if configured_email:
+                    params["de"] = configured_email
+                response = requests.get(
+                    MYMEMORY_TRANSLATE_URL,
+                    params=params,
+                    timeout=TRANSLATION_TIMEOUT_SECONDS,
+                )
+                if response.status_code == 200:
+                    payload = response.json()
+                    if str(payload.get("responseStatus", "200")) != "200":
+                        error = f"MyMemory response status: {payload.get('responseStatus')}"
+                    else:
+                        translated = payload["responseData"]["translatedText"]
+                        if translated and translated.strip():
+                            translated_chunks.append(html.unescape(translated))
+                            break
+                        error = "MyMemory returned an empty result"
+                elif response.status_code not in (429, 500, 502, 503, 504):
+                    logger.error(
+                        "MyMemory translation failed with HTTP %d; keeping the original summary: %s",
+                        response.status_code,
+                        response.text[:500],
+                    )
+                    return text
+                else:
+                    error = f"HTTP {response.status_code}: {response.text[:500]}"
+            except (requests.RequestException, ValueError, KeyError, TypeError) as exc:
+                error = str(exc)
+
+            if attempt >= TRANSLATION_MAX_RETRIES:
+                logger.error(
+                    "MyMemory translation failed after %d retries; keeping the original summary: %s",
+                    TRANSLATION_MAX_RETRIES,
+                    error,
+                )
+                return text
+
+            backoff_seconds = 2**attempt
+            logger.warning(
+                "MyMemory translation request rejected; retrying in %d seconds (%d/%d): %s",
+                backoff_seconds,
+                attempt + 1,
+                TRANSLATION_MAX_RETRIES,
+                error,
+            )
+            time.sleep(backoff_seconds)
+
+    translated_text = " ".join(translated_chunks)
+    with _translation_lock:
+        _translation_cache[cache_key] = translated_text
+    return translated_text
 
 
 def build_country_documents(
@@ -78,6 +203,7 @@ def build_country_documents(
                     translated_summary = translate_text(
                         result.summary,
                         target_language=translation.language,
+                        email=translation.email,
                     )
                     document.add_paragraph(translated_summary)
                 else:
