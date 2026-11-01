@@ -2,6 +2,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from docx import Document
+from docx.shared import RGBColor
 
 from src.config import Target, TranslationConfig
 from src.models import ChartStatus, ScrapeResult
@@ -105,6 +106,11 @@ def test_build_country_documents_creates_docx_with_summary_and_chart(tmp_path: P
     text = "\n".join(para.text for para in document.paragraphs)
     assert "US Non Farm Payrolls" in text
     assert "economic" in text.lower() or "résumé" in text.lower()
+    assert "Erreur d'analyse : module non configuré." in text
+    analysis_paragraph = next(
+        para for para in document.paragraphs if para.text.startswith("Erreur d'analyse")
+    )
+    assert analysis_paragraph.runs[0].font.color.rgb == RGBColor(0xC0, 0x00, 0x00)
 
 
 def test_build_country_documents_uses_original_summary_when_translation_is_disabled(
