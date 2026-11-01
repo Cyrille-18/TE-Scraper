@@ -93,7 +93,12 @@ def run() -> list[ScrapeResult]:
     logger.info(f"{ok_s}/{len(results)} summaries OK, {ok_c}/{len(results)} charts OK")
 
     settings = load_settings()
-    doc_paths = build_country_documents(settings.targets, results, translation=settings.translation)
+    doc_paths = build_country_documents(
+        settings.targets,
+        results,
+        translation=settings.translation,
+        analysis=settings.analysis,
+    )
     logger.info(f"Created {len(doc_paths)} Word document(s)")
     return results
 
