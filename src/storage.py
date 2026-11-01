@@ -21,7 +21,8 @@ from threading import Lock
 
 import requests
 
-from .config import Target, TranslationConfig
+from .analysis import AnalysisResult, analyze_summary
+from .config import AnalysisConfig, Target, TranslationConfig
 from .logger import get_logger
 from .models import ScrapeResult
 
@@ -180,15 +181,17 @@ def build_country_documents(
     results: list[ScrapeResult],
     output_dir: Path | None = None,
     translation: TranslationConfig | None = None,
+    analysis: AnalysisConfig | None = None,
 ) -> list[Path]:
     """Create one Word document per country with its indicators, summaries and charts."""
     from docx import Document
     from docx.image.exceptions import UnrecognizedImageError
-    from docx.shared import Inches
+    from docx.shared import Inches, RGBColor
 
     output_path = output_dir or WORD_DOCS_DIR
     output_path.mkdir(parents=True, exist_ok=True)
     translation = translation or TranslationConfig()
+    analysis = analysis or AnalysisConfig()
 
     results_by_slug = {result.slug: result for result in results}
     targets_by_country: dict[str, dict[str, list[Target]]] = {}
@@ -217,6 +220,32 @@ def build_country_documents(
                         document.add_paragraph(translated_summary)
                     else:
                         document.add_paragraph(result.summary)
+                    analysis_paragraph = document.add_paragraph()
+                    if analysis.enabled:
+                        try:
+                            analysis_result = analyze_summary(
+                                result.summary,
+                                indicator=target.indicator,
+                                country=target.country,
+                                config=analysis,
+                            )
+                        except (requests.RequestException, KeyError, TypeError, ValueError, RuntimeError) as exc:
+                            analysis_result = AnalysisResult(
+                                impact="erreur",
+                                explanation=f"Erreur d'analyse : {exc}",
+                            )
+                    else:
+                        analysis_result = AnalysisResult(
+                            impact="erreur",
+                            explanation="Erreur d'analyse : module non configuré.",
+                        )
+                    analysis_run = analysis_paragraph.add_run(analysis_result.explanation)
+                    analysis_run.font.color.rgb = {
+                        "favorable": RGBColor(0x00, 0x80, 0x00),
+                        "défavorable": RGBColor(0xC0, 0x00, 0x00),
+                        "neutre": RGBColor(0x80, 0x80, 0x80),
+                        "erreur": RGBColor(0xC0, 0x00, 0x00),
+                    }[analysis_result.impact]
                 else:
                     document.add_paragraph("Not available")
 
