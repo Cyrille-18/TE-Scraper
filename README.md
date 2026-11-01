@@ -10,6 +10,8 @@ The project is designed to keep the final deliverable simple: the only persisted
 - Extracts the summary text from the page HTML.
 - Captures the chart with the Highcharts export API.
 - Translates every summary with one global configuration switch.
+- Extracts the movement stated by each summary and displays it for the related currency.
+- Uses Gemini context analysis to account for the complete summary, including negations and contrasts.
 - Generates Word documents as the only final deliverable.
 - Supports multiple indicators per country in the YAML configuration.
 
@@ -130,9 +132,40 @@ translation:
   enabled: on
   language: fr
   email: "ton@email.com"
+
+analysis:
+  enabled: on
+  model: "gemini-3.1-flash"
+  fallback_model: "gemini-2.5-flash"
+  retry_attempts: 2
+  timeout_seconds: 30
 ```
 
 The email can also be supplied through the `MYMEMORY_EMAIL` environment variable.
+
+Context analysis uses the Gemini API. Create a key in
+[Google AI Studio](https://aistudio.google.com/app/apikey), copy
+[.env.example](./.env.example) to `.env`, and replace the placeholder:
+
+```text
+GEMINI_API_KEY=your_real_key
+```
+
+`python-dotenv` loads this file automatically. Never commit `.env` or share
+the key; it is excluded by `.gitignore`. The model receives the complete
+original summary and must return the observed movement, a currency impact, and
+an exact evidence quote. If the API is unavailable or returns invalid data,
+the Word document contains an explicit analysis error instead of an invented
+conclusion.
+
+The default model is `gemini-3.1-flash`, which is better suited to the free
+tier and repeated indicator analyses. If the selected model is temporarily
+busy, the scraper retries it and then uses `fallback_model`. A `429 Too Many Requests` switches immediately to the
+fallback without retrying the same model. Other temporary failures use
+exponential backoff; set `retry_attempts` to `0` to disable retries. If maximum
+reasoning quality is more important than volume or cost, set `model` to
+`gemini-3.1-pro-preview` in `config/targets.yaml`; that model may require a
+paid plan or an available Pro quota.
 
 ## Output
 
@@ -148,7 +181,8 @@ Intermediate files are intentionally not kept as final deliverables.
 4. Parse the summary text.
 5. Export the chart with Highcharts through Playwright.
 6. Translate summaries if global translation is enabled.
-7. Build one Word document per country.
+7. Analyze each original (English) summary with the configured context model.
+8. Build one Word document per country, including the currency-specific movement after each summary.
 
 ## Testing
 
