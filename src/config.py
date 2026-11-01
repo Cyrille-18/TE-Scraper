@@ -37,6 +37,16 @@ class TranslationConfig(BaseModel):
     email: str | None = None
 
 
+class AnalysisConfig(BaseModel):
+    """Settings for context-aware summary analysis through Gemini."""
+
+    enabled: bool = False
+    model: str = "gemini-3.1-flash"
+    fallback_model: str | None = "gemini-2.5-flash"
+    retry_attempts: int = 2
+    timeout_seconds: int = 30
+
+
 class Target(BaseModel):
     """One scraping target: a single country + indicator combination."""
 
@@ -63,6 +73,7 @@ class Settings(BaseModel):
     request: RequestConfig
     playwright: PlaywrightConfig
     translation: TranslationConfig = TranslationConfig()
+    analysis: AnalysisConfig = AnalysisConfig()
 
     @model_validator(mode="before")
     @classmethod
