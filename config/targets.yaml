@@ -137,6 +137,13 @@ translation:
   language: "fr"
   email: "cyrillepio@hotmail.com"
 
+analysis:
+  enabled: on
+  model: "gemini-3.8-flash"
+  fallback_model: "gemini-2.5-flash"
+  retry_attempts: 1
+  timeout_seconds: 30
+
 playwright:
   timeout_ms: 45000
   viewport_width: 1280
